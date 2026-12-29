@@ -407,3 +407,50 @@ def test_empty_bfrange_target_gives_no_unicode(target: str):
     )
     cells = _cells(mappings, "000100020003000400050006")
     assert cells == ["GLYPH<cmap:>"] * 5 + ["A"]
+
+
+@pytest.mark.parametrize(
+    ("block", "junk"),
+    [
+        (
+            "3 beginbfchar\n<0001> <0041>\n<0002> <0042>\n<0003> <0043>\nendbfchar",
+            "<0002> <0058>\n<0003> <0059>\nendbfchar",
+        ),
+        (
+            "1 beginbfrange\n<0001> <0003> <0041>\nendbfrange",
+            "<0002> <0003> <0058>\nendbfrange",
+        ),
+    ],
+    ids=["bfchar", "bfrange"],
+)
+@pytest.mark.parametrize("stray", ["", ">\n"], ids=["strings", "stray-delimiter"])
+def test_end_operator_without_its_begin_is_ignored(block: str, junk: str, stray: str):
+    """Left-over bytes after a complete block do not touch its mappings.
+
+    The end operator ran again with the count of the block before it. A lone
+    `>` in front of the strings failed the whole page.
+    """
+    mappings = f"{block}\nendcmap\n{stray}{junk}"
+    assert _cells(mappings, "000100020003") == ["A", "B", "C"]
+
+
+@pytest.mark.parametrize(
+    "mappings",
+    [
+        "3 beginbfchar\n<0001> <0041>\n7 <0058>\n<0002> null\nendbfchar",
+        "3 beginbfrange\n<0001> <0001> <0041>\n<0002> 7 <0058>\n"
+        "null <0002> <0058>\nendbfrange",
+    ],
+    ids=["bfchar", "bfrange"],
+)
+def test_entry_that_is_not_made_of_strings_is_ignored(mappings: str):
+    """An operand of the wrong type drops its entry, not the page."""
+    cells = _cells(mappings, "00010002")
+    assert cells[0] == "A"
+    assert cells[1].startswith("GLYPH<c=2,"), f"code 2 has no mapping: {cells!r}"
+
+
+def test_array_target_with_a_wrong_item_keeps_the_others():
+    """An item that is not a string leaves only its own code without Unicode."""
+    mappings = "1 beginbfrange\n<0001> <0003> [<0041> 7 <0043>]\nendbfrange"
+    assert _cells(mappings, "000100020003") == ["A", "GLYPH<cmap:>", "C"]

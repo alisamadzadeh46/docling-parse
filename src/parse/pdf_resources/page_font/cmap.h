@@ -665,6 +665,12 @@ namespace pdflib
     
     for(size_t i=0; i<num_entries; i+=1)
       {
+        if(not parameters[3*i+0].obj.isString() or not parameters[3*i+1].obj.isString())
+          {
+            LOG_S(WARNING) << __FUNCTION__ << ": ignoring an entry whose codes are not strings";
+            continue;
+          }
+
         source_start = get_source(parameters[3*i+0].obj);
         source_end   = get_source(parameters[3*i+1].obj);
         target       =            parameters[3*i+2].obj;
@@ -699,7 +705,7 @@ namespace pdflib
               {
                 // FIXME we probably need to fix the 2 in the to_utf8(..)
                 //std::string tgt = tgt.getUTF8Value();
-                std::string tgt = get_target(tgt_);
+                std::string tgt = tgt_.isString() ? get_target(tgt_) : "";
 
                 remove_trailing_nulls(tgt);
 
@@ -719,6 +725,9 @@ namespace pdflib
             LOG_S(ERROR) << "could not interprete the target";
           }
       }
+
+    // An endbfrange without a beginbfrange has no entries of its own.
+    bf_cnt = 0;
   }
 
   void cmap_parser::set_mapping(uint32_t c,
@@ -888,6 +897,12 @@ namespace pdflib
         QPDFObjectHandle source_ = parameters[2*i+0].obj;
         QPDFObjectHandle target_ = parameters[2*i+1].obj;
 
+        if(not source_.isString() or not target_.isString())
+          {
+            LOG_S(WARNING) << __FUNCTION__ << ": ignoring an entry that is not a pair of strings";
+            continue;
+          }
+
         uint32_t    source = get_source(source_);
         std::string target = get_target(target_);
 
@@ -896,6 +911,9 @@ namespace pdflib
 
         set_mapping(source, target);
       }
+
+    // An endbfchar without a beginbfchar has no entries of its own.
+    char_count = 0;
   }
 
 }
